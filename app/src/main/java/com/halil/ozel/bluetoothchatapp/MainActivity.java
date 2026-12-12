@@ -4,87 +4,116 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothServerSocket;
 import android.bluetooth.BluetoothSocket;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.os.Handler;
-import android.os.Message;
-
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.app.ActivityCompat;
-
+import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
-import android.widget.AdapterView;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Message;
+import android.text.method.ScrollingMovementMethod;
+import android.util.Log;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-
+/**
+ * A minimal two-phone chat over Bluetooth Classic (RFCOMM).
+ *
+ * <p>How it works: both phones must be paired in the system Bluetooth settings first.
+ * One phone taps <b>Listen</b> and waits as the server. The other taps <b>Devices</b>,
+ * picks the first phone from the paired list and connects as the client. After that,
+ * both sides can send text.
+ */
 public class MainActivity extends AppCompatActivity {
 
-    // Button tanimlamalari
-    Button listen, send, listDevices;
+    private static final String TAG = "BluetoothChat";
 
-    // ListView tanimi
-    ListView listView;
-
-    // TextView tanimlamalari
-    TextView messageBox, status;
-
-    // EditText tanimi
-    EditText writeMessage;
-
-    // BluetoothAdapter
-    BluetoothAdapter bluetoothAdapter;
-
-    // BluetoothDevice array tanimi
-    BluetoothDevice[] bluetoothDevices;
-
-    // SendReceive degiskeni
-    SendReceive sendReceive;
-
-    // STATE_LISTENING sabit degeri
     static final int STATE_LISTENING = 1;
-
-    // STATE_CONNECTING sabit degeri
     static final int STATE_CONNECTING = 2;
-
-    // STATE_CONNECTED sabit degeri
     static final int STATE_CONNECTED = 3;
-
-    // STATE_CONNECTION_FAILED sabit degeri
     static final int STATE_CONNECTION_FAILED = 4;
-
-    // STATE_MESSAGE_RECEIVED sabit degeri
     static final int STATE_MESSAGE_RECEIVED = 5;
+    static final int STATE_DISCONNECTED = 6;
 
-    // REQUEST_ENABLE_BLUETOOTH degeri tanımı
-    int REQUEST_ENABLE_BLUETOOTH = 1;
-
-    // App name degeri
     private static final String APP_NAME = "BluetoothChatApp";
 
-    // uuid değeri değeri
+    // Both phones must use the same UUID so the client finds the server's service record.
     private static final UUID MY_UUID = UUID.fromString("318c6089-985c-4773-b7ca-4c6130e4209e");
 
+    private Button listen;
+    private Button send;
+    private Button listDevices;
+    private ListView listView;
+    private TextView messageBox;
+    private TextView status;
+    private EditText writeMessage;
 
-    @SuppressLint("MissingPermission")
+    private BluetoothAdapter bluetoothAdapter;
+    private final List<BluetoothDevice> pairedDevices = new ArrayList<>();
+
+    private ServerThread serverThread;
+    private ClientThread clientThread;
+    private volatile SendReceive sendReceive;
+    private volatile String remoteName = "";
+
+    private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor();
+
+    /** The action to run once the Bluetooth permission is granted and Bluetooth is on. */
+    private Runnable pendingAction;
+
+    private final ActivityResultLauncher<String> permissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    runWhenBluetoothReady(pendingAction);
+                } else {
+                    pendingAction = null;
+                    toast(R.string.bluetooth_permission_denied);
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> enableBluetoothLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (bluetoothAdapter != null && bluetoothAdapter.isEnabled()) {
+                    Runnable action = pendingAction;
+                    pendingAction = null;
+                    if (action != null) action.run();
+                } else {
+                    pendingAction = null;
+                    toast(R.string.bluetooth_off);
+                }
+            });
+
+    private final Handler handler = new Handler(Looper.getMainLooper(), this::handleStateMessage);
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // findViewById değerlerini gosterme işlemleri
         listen = findViewById(R.id.listen);
         send = findViewById(R.id.send);
         listDevices = findViewById(R.id.listDevices);
@@ -93,387 +122,356 @@ public class MainActivity extends AppCompatActivity {
         messageBox = findViewById(R.id.msg);
         writeMessage = findViewById(R.id.writemsg);
 
-        // adapter nesnesiyle bluetooth aygıtına erişim
-        bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
+        messageBox.setMovementMethod(new ScrollingMovementMethod());
 
-        // bluetoothAdapter değeri açık değilse
-        if (!bluetoothAdapter.isEnabled()) {
+        BluetoothManager manager = ContextCompat.getSystemService(this, BluetoothManager.class);
+        bluetoothAdapter = manager != null ? manager.getAdapter() : null;
 
-            // bluetooth iznini kullanıcıdan istiyoruz.
-            Intent enableIntent = new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE);
-
-            // enableIntent işlemi
-            startActivityForResult(enableIntent, REQUEST_ENABLE_BLUETOOTH);
+        if (bluetoothAdapter == null) {
+            status.setText(R.string.bluetooth_not_supported);
+            listen.setEnabled(false);
+            listDevices.setEnabled(false);
+            send.setEnabled(false);
+            return;
         }
 
-        // implementListeners metodun çağrılması
-        implementListeners();
+        // All listeners are set once here. Previously Listen, Send and the device list
+        // only worked after "Devices" had been pressed with the permission already granted.
+        listDevices.setOnClickListener(v -> runWhenBluetoothReady(this::showPairedDevices));
+        listen.setOnClickListener(v -> runWhenBluetoothReady(this::startServer));
+        listView.setOnItemClickListener((parent, view, position, id) ->
+                runWhenBluetoothReady(() -> connectTo(pairedDevices.get(position))));
+        send.setOnClickListener(v -> sendMessage());
     }
 
-
-    // implementListeners adında bir function
-    private void implementListeners() {
-        // listelemeye tıklayınca neler olacak
-        listDevices.setOnClickListener(v -> {
-
-            // devices cihazların listelendiği
-            if (ActivityCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
-                Set<BluetoothDevice> devices = bluetoothAdapter.getBondedDevices();
-
-                // cihazların değeri kadar al ve diziye ata
-                String[] strings = new String[devices.size()];
-
-                // bluetoothDevices size değerini ata
-                bluetoothDevices = new BluetoothDevice[devices.size()];
-
-                // index değeri 0 olarak verdik.
-                int index = 0;
-
-                // cihazlarının boyutu 0 dan büyükse
-                if (devices.size() > 0) {
-
-                    // loop ile cihazları döndür.
-                    for (BluetoothDevice device : devices) {
-
-                        // bluetoothDevices index değerine device ata
-                        bluetoothDevices[index] = device;
-
-                        // isimleri index değerine koy
-                        strings[index] = device.getName();
-
-                        // index değerini arttır
-                        index++;
-                    }
-
-                    // adapter nesnesi tanımlandı.
-                    ArrayAdapter<String> arrayAdapter = new ArrayAdapter<String>(getApplicationContext(), android.R.layout.simple_list_item_1, strings);
-
-                    // listview'e adapteri ata
-                    listView.setAdapter(arrayAdapter);
-                }
-
-
-                // listen butonuna tıklanınca neler olacak
-                listen.setOnClickListener(v3 -> {
-                    // ServerClass oluşturma
-                    ServerClass serverClass = new ServerClass();
-
-                    // serverclass başlat
-                    serverClass.start();
-                });
-
-                // listviewe tıklanınca neler olacak
-                listView.setOnItemClickListener((parent, view, i, id) -> {
-
-                    // ClientClass oluşturma
-                    ClientClass clientClass = new ClientClass(bluetoothDevices[i]);
-
-                    // clientClass başlat
-                    clientClass.start();
-
-                    // text değerini yaz
-                    status.setText(R.string.connecting);
-                });
-
-
-                // send butonuna basınca neler olacak
-                send.setOnClickListener(v1 -> {
-
-                    // mesajın değerini al
-                    String string = String.valueOf(writeMessage.getText());
-
-                    // mesajı bytes halinde yolla
-                    sendReceive.write(string.getBytes());
-                });
-            }
-        });
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        stopConnections();
+        writeExecutor.shutdownNow();
     }
 
-    // Handler değişkeni tanımlama
-    Handler handler = new Handler(new Handler.Callback() {
-        @SuppressLint("SetTextI18n")
-        @Override
-        public boolean handleMessage(Message msg) {
+    // region Permission and Bluetooth state
 
-            if (ActivityCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-                // Handler : UI Thread ile haberleşmeyi sağlayan bir sınıftır.
-                switch (msg.what) {
-
-                    // what : kullanıcı tanımlı mesaj kodudur.
-                    // Bu mesajın neyle ilgili olduğuna kullanıcı karar verebilir.
-                    // int tipinde tanımlanır.
-
-                    // STATE_LISTENING değeriyse
-                    case STATE_LISTENING:
-
-                        // Listening texti yaz
-                        status.setText(R.string.listening);
-                        break;
-
-                    // STATE_CONNECTING değeriyse
-                    case STATE_CONNECTING:
-
-                        // Connecting texti yaz
-                        status.setText(R.string.connecting);
-                        break;
-
-                    // STATE_CONNECTED değeriyse
-                    case STATE_CONNECTED:
-
-                        // Connected texti yaz
-                        status.setText(R.string.connected);
-                        break;
-
-                    // STATE_CONNECTION_FAILED değeriyse
-                    case STATE_CONNECTION_FAILED:
-
-                        // Connection Failed texti yaz
-                        status.setText(R.string.failed);
-                        break;
-
-                    // STATE_MESSAGE_RECEIVED değeriyse
-                    case STATE_MESSAGE_RECEIVED:
-
-                        // readBuffer değişkeni mesaj objesini al
-                        byte[] readBuffer = (byte[]) msg.obj;
-
-                        // tempMessage değişkine değerler işleniyor
-                        String tempMessage = new String(readBuffer, 0, msg.arg1);
-
-                        // messageBox değerine mesajları yaz
-                        messageBox.setText(tempMessage);
-
-                        // işlemi bitir.
-                        break;
-                }
-            }
-            // değeri true döndür
+    private boolean hasConnectPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            // BLUETOOTH / BLUETOOTH_ADMIN are install-time permissions before Android 12.
             return true;
         }
-    });
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED;
+    }
 
+    /**
+     * Runs {@code action} after making sure the runtime permission is granted (Android 12+)
+     * and Bluetooth is switched on, asking the user for each one when needed.
+     */
+    private void runWhenBluetoothReady(Runnable action) {
+        if (action == null) return;
+        pendingAction = action;
 
-    // ServerClass sınıfında yapılacak işlemler
-    private class ServerClass extends Thread {
+        if (!hasConnectPermission()) {
+            permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT);
+            return;
+        }
+        if (!bluetoothAdapter.isEnabled()) {
+            enableBluetoothLauncher.launch(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
+            return;
+        }
+        pendingAction = null;
+        action.run();
+    }
 
-        // BluetoothServerSocket nesnesi
-        private BluetoothServerSocket serverSocket;
+    // endregion
 
-        // ServerClass yapıcı fonksiyonu
-        @SuppressLint("MissingPermission")
-        public ServerClass() {
+    // region Actions
 
+    @SuppressLint("MissingPermission") // Checked in runWhenBluetoothReady.
+    private void showPairedDevices() {
+        Set<BluetoothDevice> bonded = bluetoothAdapter.getBondedDevices();
+        pairedDevices.clear();
+        pairedDevices.addAll(bonded);
+
+        List<String> names = new ArrayList<>();
+        for (BluetoothDevice device : pairedDevices) {
+            String name = device.getName();
+            names.add(name != null ? name : device.getAddress());
+        }
+        listView.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
+
+        if (pairedDevices.isEmpty()) {
+            toast(R.string.no_paired_devices);
+        }
+    }
+
+    private void startServer() {
+        stopConnections();
+        serverThread = new ServerThread();
+        serverThread.start();
+    }
+
+    private void connectTo(BluetoothDevice device) {
+        stopConnections();
+        status.setText(R.string.connecting);
+        clientThread = new ClientThread(device);
+        clientThread.start();
+    }
+
+    private void sendMessage() {
+        SendReceive connection = sendReceive;
+        String text = writeMessage.getText().toString().trim();
+        if (connection == null) {
+            toast(R.string.not_connected);
+            return;
+        }
+        if (text.isEmpty()) return;
+
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        // Socket writes can block, so keep them off the main thread.
+        writeExecutor.execute(() -> connection.write(bytes));
+        appendMessage(getString(R.string.message_me, text));
+        writeMessage.setText("");
+    }
+
+    private void stopConnections() {
+        if (serverThread != null) {
+            serverThread.cancel();
+            serverThread = null;
+        }
+        if (clientThread != null) {
+            clientThread.cancel();
+            clientThread = null;
+        }
+        if (sendReceive != null) {
+            sendReceive.cancel();
+            sendReceive = null;
+        }
+    }
+
+    @SuppressLint("MissingPermission") // Only called after a successful connection.
+    private void onConnected(BluetoothSocket socket) {
+        BluetoothDevice remote = socket.getRemoteDevice();
+        String name = hasConnectPermission() ? remote.getName() : null;
+        remoteName = name != null ? name : remote.getAddress();
+
+        SendReceive connection = new SendReceive(socket);
+        sendReceive = connection;
+        handler.obtainMessage(STATE_CONNECTED).sendToTarget();
+        connection.start();
+    }
+
+    // endregion
+
+    // region UI updates
+
+    private boolean handleStateMessage(@NonNull Message msg) {
+        switch (msg.what) {
+            case STATE_LISTENING:
+                status.setText(R.string.listening);
+                break;
+            case STATE_CONNECTING:
+                status.setText(R.string.connecting);
+                break;
+            case STATE_CONNECTED:
+                status.setText(R.string.connected);
+                break;
+            case STATE_CONNECTION_FAILED:
+                status.setText(R.string.failed);
+                break;
+            case STATE_DISCONNECTED:
+                // Ignore a late notice from a connection that has already been replaced.
+                if (msg.obj == null || msg.obj == sendReceive) {
+                    status.setText(R.string.disconnected);
+                    sendReceive = null;
+                }
+                break;
+            case STATE_MESSAGE_RECEIVED:
+                String text = new String((byte[]) msg.obj, 0, msg.arg1, StandardCharsets.UTF_8);
+                appendMessage(getString(R.string.message_them, remoteName, text));
+                break;
+            default:
+                return false;
+        }
+        return true;
+    }
+
+    private void appendMessage(String line) {
+        if (messageBox.length() > 0) messageBox.append("\n");
+        messageBox.append(line);
+    }
+
+    private void toast(int resId) {
+        Toast.makeText(this, resId, Toast.LENGTH_LONG).show();
+    }
+
+    // endregion
+
+    // region Threads
+
+    /** Waits for one incoming connection, then hands the socket to {@link SendReceive}. */
+    private class ServerThread extends Thread {
+        private final BluetoothServerSocket serverSocket;
+
+        @SuppressLint("MissingPermission") // Checked in runWhenBluetoothReady.
+        ServerThread() {
+            BluetoothServerSocket socket = null;
             try {
-                // serverSocket değerine uuid değerini kayıtla
-                serverSocket = bluetoothAdapter.listenUsingRfcommWithServiceRecord(APP_NAME, MY_UUID);
+                socket = bluetoothAdapter.listenUsingRfcommWithServiceRecord(APP_NAME, MY_UUID);
+            } catch (IOException | SecurityException e) {
+                Log.e(TAG, "Could not open the server socket", e);
+            }
+            serverSocket = socket;
+        }
 
-                // IOException yakalama
+        @Override
+        public void run() {
+            if (serverSocket == null) {
+                handler.obtainMessage(STATE_CONNECTION_FAILED).sendToTarget();
+                return;
+            }
+            handler.obtainMessage(STATE_LISTENING).sendToTarget();
+            try {
+                BluetoothSocket socket = serverSocket.accept();
+                onConnected(socket);
             } catch (IOException e) {
-                // hatayı bastır
-                e.printStackTrace();
+                // accept() also throws when cancel() closes the socket.
+                if (!isInterrupted()) {
+                    Log.e(TAG, "Server accept failed", e);
+                    handler.obtainMessage(STATE_CONNECTION_FAILED).sendToTarget();
+                }
+            } finally {
+                closeQuietly();
             }
         }
 
-        // run fonksiyonunun işlemleri
+        void cancel() {
+            interrupt();
+            closeQuietly();
+        }
+
+        private void closeQuietly() {
+            try {
+                if (serverSocket != null) serverSocket.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    /** Connects to a paired device that is listening with the same UUID. */
+    private class ClientThread extends Thread {
+        private final BluetoothSocket socket;
+
+        @SuppressLint("MissingPermission") // Checked in runWhenBluetoothReady.
+        ClientThread(BluetoothDevice device) {
+            BluetoothSocket created = null;
+            try {
+                created = device.createRfcommSocketToServiceRecord(MY_UUID);
+            } catch (IOException | SecurityException e) {
+                Log.e(TAG, "Could not create the client socket", e);
+            }
+            socket = created;
+        }
+
+        @SuppressLint("MissingPermission") // Checked in runWhenBluetoothReady.
+        @Override
         public void run() {
-            // BluetoothSocket nesnesine null verildi.
-            BluetoothSocket socket = null;
-
-            // socket değeri null ise
-            while (true) {
-
-                try {
-                    // Alınan mesajı istediğimiz değerleri verebiliriz.
-                    Message message = Message.obtain();
-
-                    // bağlantı oluştuğunda
-                    message.what = STATE_CONNECTING;
-
-                    // mesajı yollama işi
-                    handler.sendMessage(message);
-
-                    // socket işini kabul et
-                    socket = serverSocket.accept();
-
-                } catch (IOException e) {
-                    e.printStackTrace();
-
-                    // mesaj örneğini alma işi
-                    Message message = Message.obtain();
-
-                    // STATE_CONNECTION_FAILED olayı olunca
-                    message.what = STATE_CONNECTION_FAILED;
-
-                    // mesajı yollama
-                    handler.sendMessage(message);
+            if (socket == null) {
+                handler.obtainMessage(STATE_CONNECTION_FAILED).sendToTarget();
+                return;
+            }
+            handler.obtainMessage(STATE_CONNECTING).sendToTarget();
+            try {
+                socket.connect();
+                onConnected(socket);
+            } catch (IOException | SecurityException e) {
+                if (!isInterrupted()) {
+                    Log.e(TAG, "Client connect failed", e);
+                    handler.obtainMessage(STATE_CONNECTION_FAILED).sendToTarget();
                 }
+                cancel();
+            }
+        }
 
-                // socket değeri null değilse
-                if (socket != null) {
+        void cancel() {
+            interrupt();
+            // Only close while still connecting; after a successful connect the socket
+            // belongs to SendReceive.
+            if (sendReceive == null || sendReceive.socket != socket) {
+                try {
+                    if (socket != null) socket.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }
 
-                    // Alınan mesajı istediğimiz değerleri verebiliriz.
-                    Message message = Message.obtain();
+    /** Reads and writes text over a connected socket. */
+    private class SendReceive extends Thread {
+        final BluetoothSocket socket;
+        private final InputStream inputStream;
+        private final OutputStream outputStream;
+        private volatile boolean cancelled;
 
-                    // bağlantı oluştuğunu anlama işi
-                    message.what = STATE_CONNECTED;
+        SendReceive(BluetoothSocket socket) {
+            this.socket = socket;
+            InputStream in = null;
+            OutputStream out = null;
+            try {
+                in = socket.getInputStream();
+                out = socket.getOutputStream();
+            } catch (IOException e) {
+                Log.e(TAG, "Could not open socket streams", e);
+            }
+            inputStream = in;
+            outputStream = out;
+        }
 
-                    // mesajı yollama işini handler ile yap
-                    handler.sendMessage(message);
-
-                    // sendReceive nesnesi tanımı
-                    sendReceive = new SendReceive(socket);
-
-                    // sendReceive işini başlat
-                    sendReceive.start();
-
-                    // işlemi kırk bırak
+        @Override
+        public void run() {
+            if (inputStream == null) {
+                handler.obtainMessage(STATE_DISCONNECTED, this).sendToTarget();
+                return;
+            }
+            byte[] buffer = new byte[1024];
+            while (!cancelled) {
+                try {
+                    int count = inputStream.read(buffer);
+                    if (count < 0) break;
+                    // Copy the bytes: the buffer is reused by the next read before the
+                    // main thread gets to show this message.
+                    byte[] copy = new byte[count];
+                    System.arraycopy(buffer, 0, copy, 0, count);
+                    handler.obtainMessage(STATE_MESSAGE_RECEIVED, count, -1, copy).sendToTarget();
+                } catch (IOException e) {
+                    // The other phone went away. Stop instead of spinning on the error.
                     break;
                 }
             }
-        }
-    }
-
-
-    // ClientClass sınıfında yapılacak işlemler
-    private class ClientClass extends Thread {
-
-        // BluetoothDevice nesnesi
-        private BluetoothDevice device;
-
-        // BluetoothSocket nesnesi
-        private BluetoothSocket socket;
-
-        // ClientClass yapıcı sınıfı
-        public ClientClass(BluetoothDevice device1) {
-
-            // nesneye device değerine device1'i ata
-            device = device1;
-
-            try {
-                // uuid değerine socket işine ata
-                if (ActivityCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-                    socket = device.createRfcommSocketToServiceRecord(MY_UUID);
-                }
-
-                // hatayı yakala
-            } catch (IOException e) {
-                // hatayı yazdır
-                e.printStackTrace();
+            if (!cancelled) {
+                handler.obtainMessage(STATE_DISCONNECTED, this).sendToTarget();
             }
+            cancel();
         }
 
-        // run fonksiyonunda yapılacak işler
-        public void run() {
+        void write(byte[] bytes) {
+            if (outputStream == null) return;
             try {
-                // socket'i connect et.
-                if (ActivityCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-                    socket.connect();
-
-                    // bir mesaj örneği alabilmek için bu metot kullanılır. Alınan mesaja istediğimiz değerler verilir.
-                    Message message = Message.obtain();
-
-                    // kullanıcı tanımlı mesaj kodudur. Int tipinde tanımlanır.
-                    message.what = STATE_CONNECTED;
-
-                    // mesaj kuyruğunun sonuna bir mesaj eklemeyi sağlar.
-                    handler.sendMessage(message);
-
-                    // sendReceive nesnesi işlemi
-                    sendReceive = new SendReceive(socket);
-
-                    // sendReceive başlat
-                    sendReceive.start();
-                }
-
-            } catch (IOException e) {
-                e.printStackTrace();
-
-                // Alınan message istediğimiz değerler verilir.
-                Message message = Message.obtain();
-
-                // eğer fail olduysa değer
-                message.what = STATE_CONNECTION_FAILED;
-
-                // handler sendmessage işlemi
-                handler.sendMessage(message);
-            }
-        }
-    }
-
-    // SendReceive sınıfı
-    private class SendReceive extends Thread {
-        // InputStream değişkeni
-        private final InputStream inputStream;
-
-        // OutputStream değişkeni
-        private final OutputStream outputStream;
-
-        // SendReceive constructor
-        public SendReceive(BluetoothSocket socket) {
-
-            // socket'i atadık.
-            // BluetoothSocket değişkeni
-
-            // tempInput null değeri
-            InputStream tempInput = null;
-
-            // tempOutput null değeri
-            OutputStream tempOutput = null;
-
-            try {
-                // tempInput getInputStream metodu
-                tempInput = socket.getInputStream();
-
-                // tempOutput getOutputStream metodu
-                tempOutput = socket.getOutputStream();
-
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-
-            // inputStream değerine tempInput değerini ata
-            inputStream = tempInput;
-
-            // outputStream değerine tempOutput değerini ata
-            outputStream = tempOutput;
-        }
-
-        // run fonksiyonunda yapılacak işler
-        public void run() {
-            // buffer nesnesi oluşturma
-            byte[] buffer = new byte[1024];
-
-            // bytes değişkeni
-            int bytes;
-
-            // true değeri döndükçe
-            while (true) {
-
-                try {
-                    // bytes değişkenine read buffer yap.
-                    bytes = inputStream.read(buffer);
-
-                    // parametreleri tutan bir mesaj oluşturmak için kullanılır.
-                    handler.obtainMessage(STATE_MESSAGE_RECEIVED, bytes, -1, buffer).sendToTarget();
-
-                    // hatayı yakalama işlemi
-                } catch (IOException e) {
-                    // hatayı yazdır
-                    e.printStackTrace();
-                }
-            }
-        }
-
-        // write işleminin yapıldığı function
-        public void write(byte[] bytes) {
-            try {
-                // outputStream değerini yaz
                 outputStream.write(bytes);
-                // hata yakalama
+                outputStream.flush();
             } catch (IOException e) {
-                // hatayı yazdır
-                e.printStackTrace();
+                Log.e(TAG, "Could not send the message", e);
+                handler.obtainMessage(STATE_DISCONNECTED, this).sendToTarget();
+            }
+        }
+
+        void cancel() {
+            cancelled = true;
+            try {
+                socket.close();
+            } catch (IOException ignored) {
             }
         }
     }
+
+    // endregion
 }
