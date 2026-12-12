@@ -1,10 +1,24 @@
-# Android Bluetooth 🌐 Chat 💬 App 📱
+# Android Bluetooth Chat App 💬
 
 [![Android CI](https://github.com/halilozel1903/AndroidBluetoothChatApp/actions/workflows/android.yml/badge.svg)](https://github.com/halilozel1903/AndroidBluetoothChatApp/actions/workflows/android.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![minSdk](https://img.shields.io/badge/minSdk-24-blue)
 
-Android Bluetooth Chat application is an application written in Java programming language. It's a project created by synchronizing with chat to learn the Bluetooth structure.
+A minimal peer-to-peer chat app for Android that sends text between two phones over **Bluetooth Classic (RFCOMM)**, with no internet or server in between. It is written in Java and kept small on purpose, so it works as a readable reference for the Android Bluetooth APIs.
+
+## Features ✨
+
+- One-to-one chat between two paired phones over an RFCOMM socket
+- Server (**Listen**) and client (**Devices**) roles in the same app
+- Runtime **Nearby devices** permission and "turn Bluetooth on" prompt for Android 12+
+- Live connection status: listening, connecting, connected, failed, disconnected
+- Background threads for accepting, connecting and reading, so the UI never blocks
+- English and Turkish interface
+
+## Requirements 📋
+
+- Two Android phones with Bluetooth, running Android 7.0 (API 24) or newer
+- The phones must be paired once in system settings
 
 ## How to use it 🚀
 
@@ -31,38 +45,35 @@ Requires JDK 17 and the Android SDK.
 ```
 
 
-## What is Bluetooth ⁉️
+## How it works 🧩
 
-![Screenshot](image.png)
+![Bluetooth](image.png)
 
-Bluetooth is a wireless communication technology that enables the wireless transmission of data over short distances. Bluetooth can communicate with 2.4 GHz using radio frequencies. Bluetooth technology can reach up to 10 meters of shooting capacity in an open area. Data transfer speeds between 1 Mbps and 721 Kbps are achieved in transfers with Bluetooth. <br>
+| Piece | Role |
+| --- | --- |
+| `BluetoothManager` / `BluetoothAdapter` | Gets the phone's Bluetooth radio and its list of paired devices |
+| `ServerThread` | Opens a `BluetoothServerSocket` with `listenUsingRfcommWithServiceRecord` and waits for one incoming connection |
+| `ClientThread` | Connects to the selected paired device with `createRfcommSocketToServiceRecord` |
+| `SendReceive` | Reads incoming bytes on its own thread and writes outgoing messages through a single-thread executor |
+| `Handler` (main looper) | Moves status changes and received messages back to the UI thread |
 
-1. Android OS supports networking via Bluetooth. It transfers data between devices using wireless communication.
+Both phones use the same service UUID, which is how the client finds the server's RFCOMM channel. Everything lives in [`MainActivity.java`](app/src/main/java/com/halil/ozel/bluetoothchatapp/MainActivity.java).
 
-2. By using Android Bluetooth APIs, we can easily access Bluetooth related functions.
+![Bluetooth APIs](imag1.png)
 
-3. It allows to connect to other devices using the Bluetooth API.
-
-
-## What can we do using Bluetooth APIs ❓
-
-![Screenshot](imag1.png)
-
-- Scan for other Bluetooth devices
-- Questioning Bluetooth devices paired with the device
-- Transferring data with other devices
-- Connecting to other devices with services
-- Managing multiple wireless connections
-
-## App 📱 Screenshots 📸 
+## Screenshots 📸
 
 ![Screenshot](screen-1.png)
 
 ![Screenshot](screen-2.png)
 
+## Contributing 🤝
+
+Issues and pull requests are welcome. For a bigger change, please open an issue first so we can talk about it. Before you send a pull request, make sure `./gradlew assembleDebug lintDebug` passes.
+
 ## Donation 💸
 
-If this project help 💁 you to develop, you can give me a cup of coffee. ☕
+If this project helps you, you can buy me a cup of coffee. ☕
 
 [!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/halilozel1903)
 
