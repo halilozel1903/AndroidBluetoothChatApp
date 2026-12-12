@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">BluetoothChatApp</string>
+    <string name="app_name" translatable="false">BluetoothChatApp</string>
     <string name="connecting">Connecting…</string>
     <string name="listening">Listening…</string>
     <string name="connected">Connected</string>
