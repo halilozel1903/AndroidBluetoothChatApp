@@ -1,6 +1,34 @@
 # Android Bluetooth 🌐 Chat 💬 App 📱
 
+[![Android CI](https://github.com/halilozel1903/AndroidBluetoothChatApp/actions/workflows/android.yml/badge.svg)](https://github.com/halilozel1903/AndroidBluetoothChatApp/actions/workflows/android.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+![minSdk](https://img.shields.io/badge/minSdk-24-blue)
+
 Android Bluetooth Chat application is an application written in Java programming language. It's a project created by synchronizing with chat to learn the Bluetooth structure.
+
+## How to use it 🚀
+
+The app talks over Bluetooth Classic (RFCOMM) between two **paired** phones.
+
+1. Pair the two phones once in the system **Settings → Bluetooth** screen.
+2. Install the app on both phones and allow the **Nearby devices** permission when asked (Android 12+).
+3. On phone A, tap **Listen**. The status changes to *Listening…*.
+4. On phone B, tap **Devices**, then tap phone A in the list. Both phones show *Connected*.
+5. Type a message and tap **Send**.
+
+### Troubleshooting
+
+- **The list is empty:** the app only lists paired devices. Pair the phones in Bluetooth settings first.
+- **Stuck on *Connecting…* or *Connection failed*:** make sure phone A tapped **Listen** before phone B taps its name, and that both phones run the same version of the app.
+- **Nothing happens on Android 12+:** open the app's settings and allow the *Nearby devices* permission.
+
+## Build 🛠️
+
+Requires JDK 17 and the Android SDK.
+
+```bash
+./gradlew assembleDebug
+```
 
 
 ## What is Bluetooth ⁉️
@@ -39,6 +67,9 @@ If this project help 💁 you to develop, you can give me a cup of coffee. ☕
 [!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/halilozel1903)
 
 ## License ℹ️
+
+Released under the [MIT License](LICENSE).
+
 ```
 MIT License
 
