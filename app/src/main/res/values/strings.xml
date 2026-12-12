@@ -1,12 +1,21 @@
 <resources>
     <string name="app_name">BluetoothChatApp</string>
-    <string name="connecting">Connecting</string>
-    <string name="listening">Listening</string>
+    <string name="connecting">Connecting…</string>
+    <string name="listening">Listening…</string>
     <string name="connected">Connected</string>
-    <string name="failed">Connection Failed</string>
-    <string name="dinle">Dinle</string>
-    <string name="listele">Listele</string>
-    <string name="durum">Durum</string>
-    <string name="mesaj_alan">Mesaj Alanı</string>
-    <string name="yolla">Yolla</string>
+    <string name="failed">Connection failed</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="dinle">Listen</string>
+    <string name="listele">Devices</string>
+    <string name="durum">Status</string>
+    <string name="mesaj_alan">Messages</string>
+    <string name="yolla">Send</string>
+    <string name="message_hint">Type a message</string>
+    <string name="bluetooth_not_supported">This device has no Bluetooth</string>
+    <string name="bluetooth_permission_denied">Bluetooth permission is needed to chat</string>
+    <string name="bluetooth_off">Turn on Bluetooth to continue</string>
+    <string name="no_paired_devices">No paired devices. Pair the two phones in Bluetooth settings first.</string>
+    <string name="not_connected">Not connected yet</string>
+    <string name="message_me">Me: %1$s</string>
+    <string name="message_them">%1$s: %2$s</string>
 </resources>

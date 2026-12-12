@@ -1,0 +1,20 @@
+<resources>
+    <string name="connecting">Bağlanıyor…</string>
+    <string name="listening">Dinleniyor…</string>
+    <string name="connected">Bağlandı</string>
+    <string name="failed">Bağlantı kurulamadı</string>
+    <string name="disconnected">Bağlantı koptu</string>
+    <string name="dinle">Dinle</string>
+    <string name="listele">Cihazlar</string>
+    <string name="durum">Durum</string>
+    <string name="mesaj_alan">Mesajlar</string>
+    <string name="yolla">Yolla</string>
+    <string name="message_hint">Mesaj yaz</string>
+    <string name="bluetooth_not_supported">Bu cihazda Bluetooth yok</string>
+    <string name="bluetooth_permission_denied">Sohbet için Bluetooth izni gerekiyor</string>
+    <string name="bluetooth_off">Devam etmek için Bluetooth\'u açın</string>
+    <string name="no_paired_devices">Eşleşmiş cihaz yok. Önce iki telefonu Bluetooth ayarlarından eşleştirin.</string>
+    <string name="not_connected">Henüz bağlı değil</string>
+    <string name="message_me">Ben: %1$s</string>
+    <string name="message_them">%1$s: %2$s</string>
+</resources>
