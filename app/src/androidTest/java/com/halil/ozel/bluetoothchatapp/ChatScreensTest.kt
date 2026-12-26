@@ -1,9 +1,11 @@
 package com.halil.ozel.bluetoothchatapp
 
 import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -16,19 +18,20 @@ import org.junit.Test
 @OptIn(ExperimentalTestApi::class)
 class ChatScreensTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val links = PipeLink.pair(Peer("Pixel 7", "02:00:00:00:00:01"), Peer("Halil's Galaxy", "02:00:00:00:00:02"))
+    private val links = PipeLink.pair(Peer("Pixel 7", "02:00:00:00:00:01"), Peer("Galaxy S25", "02:00:00:00:00:02"))
     private val chat = ChatViewModel(links.first)
     private val other = ChatViewModel(links.second)
 
     @Test
     fun chatWithTheOtherPhone() {
         chat.refreshPeers()
+        compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
         compose.setContent { ChatTheme(dynamicColor = false) { ChatApp(chat, onPair = {}) } }
         screenshot("devices")
 
-        compose.onNodeWithText("Halil's Galaxy").performClick()
+        compose.onNodeWithText("Galaxy S25").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Try again"), 5_000)
         screenshot("failed")
 
