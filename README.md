@@ -8,7 +8,9 @@
 
 Chat between two Android phones over Bluetooth, without internet, a server or an account. The app is small on purpose, so it can be read as an example of Bluetooth Classic (RFCOMM) with Kotlin coroutines and Jetpack Compose.
 
-<!-- shots -->
+| Devices | Chat | No answer |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/devices.png" width="220" alt="Devices"> | <img src="docs/screenshots/chat.png" width="220" alt="Chat"> | <img src="docs/screenshots/failed.png" width="220" alt="No answer"> |
 
 The screenshots come from the UI test. An emulator has no second phone nearby, so the test connects two chats with a pipe in place of Bluetooth. Everything above the connection is the real app.
 
