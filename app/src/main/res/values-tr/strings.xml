@@ -1,20 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="connecting">Bağlanıyor…</string>
-    <string name="listening">Dinleniyor…</string>
-    <string name="connected">Bağlandı</string>
-    <string name="failed">Bağlantı kurulamadı</string>
-    <string name="disconnected">Bağlantı koptu</string>
-    <string name="dinle">Dinle</string>
-    <string name="listele">Cihazlar</string>
-    <string name="durum">Durum</string>
-    <string name="mesaj_alan">Mesajlar</string>
-    <string name="yolla">Yolla</string>
-    <string name="message_hint">Mesaj yaz</string>
-    <string name="bluetooth_not_supported">Bu cihazda Bluetooth yok</string>
-    <string name="bluetooth_permission_denied">Sohbet için Bluetooth izni gerekiyor</string>
-    <string name="bluetooth_off">Devam etmek için Bluetooth\'u açın</string>
-    <string name="no_paired_devices">Eşleşmiş cihaz yok. Önce iki telefonu Bluetooth ayarlarından eşleştirin.</string>
-    <string name="not_connected">Henüz bağlı değil</string>
-    <string name="message_me">Ben: %1$s</string>
-    <string name="message_them">%1$s: %2$s</string>
+    <string name="app_name">Bluetooth Sohbet</string>
+    <string name="allow">İzin ver</string>
+    <string name="bluetooth_off">Bluetooth kapalı.</string>
+    <string name="cancel">Vazgeç</string>
+    <string name="chat_ended">Diğer telefon sohbetten ayrıldı ya da menzil dışında.</string>
+    <string name="connected">Bağlı</string>
+    <string name="connecting">%1$s telefonuna bağlanılıyor …</string>
+    <string name="connecting_failed">%1$s yanıt vermiyor. Sohbet bekliyor mu?</string>
+    <string name="disconnected">Bağlantı kesildi</string>
+    <string name="how_to_connect">Ya da bekleyen telefona dokun:</string>
+    <string name="how_to_listen">İki telefondan biri bekler, diğeri ona bağlanır.</string>
+    <string name="leave">Ayrıl</string>
+    <string name="listen">Diğer telefonu bekle</string>
+    <string name="listening">Diğer telefon bekleniyor …</string>
+    <string name="listening_failed">Bluetooth şu anda bağlantı bekleyemiyor.</string>
+    <string name="message">Mesaj</string>
+    <string name="no_bluetooth">Bu cihazda Bluetooth yok.</string>
+    <string name="no_devices">Bu telefonla eşleşmiş bir telefon yok.</string>
+    <string name="no_permission">Diğer telefonla konuşmak için Yakındaki cihazlar izni gerekiyor.</string>
+    <string name="pair">Başka bir telefon eşleştir</string>
+    <string name="send">Gönder</string>
+    <string name="try_again">Tekrar dene</string>
+    <string name="turn_on">Aç</string>
 </resources>
