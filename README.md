@@ -1,106 +1,68 @@
-# Android Bluetooth Chat App 💬
+# Android Bluetooth Chat App
 
-[![Android CI](https://github.com/halilozel1903/AndroidBluetoothChatApp/actions/workflows/android.yml/badge.svg)](https://github.com/halilozel1903/AndroidBluetoothChatApp/actions/workflows/android.yml)
+[![CI](https://github.com/halilozel1903/AndroidBluetoothChatApp/actions/workflows/ci.yml/badge.svg)](https://github.com/halilozel1903/AndroidBluetoothChatApp/actions/workflows/ci.yml)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.5-7F52FF?logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4)
+![minSdk 26](https://img.shields.io/badge/minSdk-26-3DDC84?logo=android&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-![minSdk](https://img.shields.io/badge/minSdk-24-blue)
 
-A minimal peer-to-peer chat app for Android that sends text between two phones over **Bluetooth Classic (RFCOMM)**, with no internet or server in between. It is written in Java and kept small on purpose, so it works as a readable reference for the Android Bluetooth APIs.
+Chat between two Android phones over Bluetooth, without internet, a server or an account. The app is small on purpose, so it can be read as an example of Bluetooth Classic (RFCOMM) with Kotlin coroutines and Jetpack Compose.
 
-## Features ✨
+| Devices | Chat | No answer |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/devices.png" width="220" alt="Devices"> | <img src="docs/screenshots/chat.png" width="220" alt="Chat"> | <img src="docs/screenshots/failed.png" width="220" alt="No answer"> |
 
-- One-to-one chat between two paired phones over an RFCOMM socket
-- Server (**Listen**) and client (**Devices**) roles in the same app
-- Runtime **Nearby devices** permission and "turn Bluetooth on" prompt for Android 12+
-- Live connection status: listening, connecting, connected, failed, disconnected
-- Background threads for accepting, connecting and reading, so the UI never blocks
-- English and Turkish interface
+The screenshots come from the UI test. An emulator has no second phone nearby, so the test connects two chats with a pipe in place of Bluetooth. Everything above the connection is the real app.
 
-## Requirements 📋
+## Features
 
-- Two Android phones with Bluetooth, running Android 7.0 (API 24) or newer
-- The phones must be paired once in system settings
+- Chat with any paired phone. One phone waits, the other one connects.
+- Asks for the Nearby devices permission and for Bluetooth, and says what is missing.
+- The chat survives turning the phone, and shows when the other phone has left.
+- Messages of any length arrive whole, with every letter and emoji.
+- English and Turkish, light and dark, with the colors of the wallpaper on Android 12 and newer.
 
-## How to use it 🚀
+## Try it
 
-The app talks over Bluetooth Classic (RFCOMM) between two **paired** phones.
+You need two phones with Android 8 or newer.
 
-1. Pair the two phones once in the system **Settings → Bluetooth** screen.
-2. Install the app on both phones and allow the **Nearby devices** permission when asked (Android 12+).
-3. On phone A, tap **Listen**. The status changes to *Listening…*.
-4. On phone B, tap **Devices**, then tap phone A in the list. Both phones show *Connected*.
-5. Type a message and tap **Send**.
+1. Install the app on both: `./gradlew installDebug` with JDK 21, or open the project in Android Studio.
+2. Tap **Pair another phone** and pair the two in the Bluetooth settings. This is needed only once.
+3. On the first phone, tap **Wait for the other phone**.
+4. On the second phone, tap the name of the first one.
 
-### Troubleshooting
+If the second phone says that the first one doesn't answer, check that the first is still waiting and that both have the same version of the app.
 
-- **The list is empty:** the app only lists paired devices. Pair the phones in Bluetooth settings first.
-- **Stuck on *Connecting…* or *Connection failed*:** make sure phone A tapped **Listen** before phone B taps its name, and that both phones run the same version of the app.
-- **Nothing happens on Android 12+:** open the app's settings and allow the *Nearby devices* permission.
+## How it works
 
-## Build 🛠️
+| File | What it does |
+|---|---|
+| [`BluetoothLink.kt`](app/src/main/java/com/halil/ozel/bluetoothchatapp/BluetoothLink.kt) | Opens a server socket or connects to one. Both phones use the same UUID, and that is how they find each other. |
+| [`MessageStream.kt`](app/src/main/java/com/halil/ozel/bluetoothchatapp/MessageStream.kt) | Turns the stream of bytes into messages. Each one starts with its length. |
+| [`ChatViewModel.kt`](app/src/main/java/com/halil/ozel/bluetoothchatapp/ChatViewModel.kt) | Keeps the connection, sends, receives and holds the state of the screen. |
+| [`ChatScreens.kt`](app/src/main/java/com/halil/ozel/bluetoothchatapp/ChatScreens.kt) | The screens, in Compose. |
+| [`MainActivity.kt`](app/src/main/java/com/halil/ozel/bluetoothchatapp/MainActivity.kt) | Permission and turning Bluetooth on. |
 
-Requires JDK 17 and the Android SDK.
+Two details that are easy to miss when you write something like this:
+
+- `BluetoothServerSocket.accept` and `BluetoothSocket.connect` block their thread and can't be interrupted. Closing the socket is the only way to stop them, so the app does that when the coroutine is cancelled.
+- One `read` is not one message. It can return half of it, or two at once.
+
+## Tests
 
 ```bash
-./gradlew assembleDebug
+./gradlew testDebugUnitTest         # messages, connection and state
+./gradlew connectedDebugAndroidTest # the screens, on a device or an emulator
 ```
 
+The [Java version](https://github.com/halilozel1903/AndroidBluetoothChatApp/tree/31ff520fa900) with threads and a `Handler` is still in the history.
 
-## How it works 🧩
+## Contributing
 
-![Bluetooth](image.png)
+Issues and pull requests are welcome.
 
-| Piece | Role |
-| --- | --- |
-| `BluetoothManager` / `BluetoothAdapter` | Gets the phone's Bluetooth radio and its list of paired devices |
-| `ServerThread` | Opens a `BluetoothServerSocket` with `listenUsingRfcommWithServiceRecord` and waits for one incoming connection |
-| `ClientThread` | Connects to the selected paired device with `createRfcommSocketToServiceRecord` |
-| `SendReceive` | Reads incoming bytes on its own thread and writes outgoing messages through a single-thread executor |
-| `Handler` (main looper) | Moves status changes and received messages back to the UI thread |
+If this project helps you, you can [buy me a coffee](https://www.buymeacoffee.com/halilozel1903).
 
-Both phones use the same service UUID, which is how the client finds the server's RFCOMM channel. Everything lives in [`MainActivity.java`](app/src/main/java/com/halil/ozel/bluetoothchatapp/MainActivity.java).
+## License
 
-![Bluetooth APIs](imag1.png)
-
-## Screenshots 📸
-
-![Screenshot](screen-1.png)
-
-![Screenshot](screen-2.png)
-
-## Contributing 🤝
-
-Issues and pull requests are welcome. For a bigger change, please open an issue first so we can talk about it. Before you send a pull request, make sure `./gradlew assembleDebug lintDebug` passes.
-
-## Donation 💸
-
-If this project helps you, you can buy me a cup of coffee. ☕
-
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/halilozel1903)
-
-## License ℹ️
-
-Released under the [MIT License](LICENSE).
-
-```
-MIT License
-
-Copyright (c) 2022 Halil OZEL
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+[MIT](LICENSE)

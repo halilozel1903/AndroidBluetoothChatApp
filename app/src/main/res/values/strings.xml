@@ -1,21 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">BluetoothChatApp</string>
-    <string name="connecting">Connecting…</string>
-    <string name="listening">Listening…</string>
+    <string name="app_name">Bluetooth Chat</string>
+    <string name="allow">Allow</string>
+    <string name="bluetooth_off">Bluetooth is off.</string>
+    <string name="cancel">Cancel</string>
+    <string name="chat_ended">The other phone has left the chat or is out of reach.</string>
     <string name="connected">Connected</string>
-    <string name="failed">Connection failed</string>
+    <string name="connecting">Connecting to %1$s …</string>
+    <string name="connecting_failed">%1$s doesn\'t answer. Is it waiting for a chat?</string>
     <string name="disconnected">Disconnected</string>
-    <string name="dinle">Listen</string>
-    <string name="listele">Devices</string>
-    <string name="durum">Status</string>
-    <string name="mesaj_alan">Messages</string>
-    <string name="yolla">Send</string>
-    <string name="message_hint">Type a message</string>
-    <string name="bluetooth_not_supported">This device has no Bluetooth</string>
-    <string name="bluetooth_permission_denied">Bluetooth permission is needed to chat</string>
-    <string name="bluetooth_off">Turn on Bluetooth to continue</string>
-    <string name="no_paired_devices">No paired devices. Pair the two phones in Bluetooth settings first.</string>
-    <string name="not_connected">Not connected yet</string>
-    <string name="message_me">Me: %1$s</string>
-    <string name="message_them">%1$s: %2$s</string>
+    <string name="how_to_connect">Or tap the phone that is waiting:</string>
+    <string name="how_to_listen">One of the two phones waits, and the other one connects to it.</string>
+    <string name="leave">Leave</string>
+    <string name="listen">Wait for the other phone</string>
+    <string name="listening">Waiting for the other phone …</string>
+    <string name="listening_failed">Bluetooth can\'t wait for a connection right now.</string>
+    <string name="message">Message</string>
+    <string name="no_bluetooth">This device has no Bluetooth.</string>
+    <string name="no_devices">No phone is paired with this one yet.</string>
+    <string name="no_permission">The app needs the Nearby devices permission to talk to the other phone.</string>
+    <string name="pair">Pair another phone</string>
+    <string name="send">Send</string>
+    <string name="try_again">Try again</string>
+    <string name="turn_on">Turn on</string>
 </resources>
